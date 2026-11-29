@@ -107,7 +107,7 @@ Defaults from `scripts/mwm/lib/common.sh` / `config/mwm/measured-peaks.json`.
 | `NAVI_MWM_DISPLAY_OVERRIDES` | `config/mwm/catalog/display_name_overrides.json` | Leaf display-name overrides |
 | `NAVI_MWM_BORDERS_DIR` | empty | CoMaps `data/borders` (read-only; enables mapping step) |
 | `NAVI_MWM_EXTRACTS_DIR` | `$NAVI_EXTRACTS_DIR` | Geofabrik `.poly` extracts (read-only) |
-| `NAVI_MWM_REGIONS_JSON` | empty | Published `.rkyv` `current.json` (region list) |
+| `NAVI_MWM_REGIONS_JSON` | empty | Region list for mapping (prefer `.rkyv-retired/current.json`; auto-fallback; not the retired stub) |
 
 Auto concurrency:
 

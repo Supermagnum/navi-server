@@ -20,12 +20,15 @@ from region_mapping import (  # noqa: E402
     THRESHOLD_JUSTIFICATION,
     annotate_shared_leaves,
     apply_display_overrides,
+    catalog_is_retired,
     diff_migrations,
     enrich_country_groups_sizes,
     humanize_region_id,
     iter_country_group_leaves,
+    load_published_regions,
     overlap_region_to_leaves,
     parse_countries_hierarchy,
+    regions_from_catalog_doc,
     review_flags,
     to_publish_region_map,
 )
@@ -293,6 +296,81 @@ class TestRegionMappingCore(unittest.TestCase):
 
     def test_humanize(self):
         self.assertEqual(humanize_region_id("europe/norway/ostlandet"), "Ostlandet")
+
+    def test_load_published_regions_list_and_migration(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            rkyv = td_path / "current.json"
+            rkyv.write_text(
+                json.dumps(
+                    {
+                        "regions": [
+                            {
+                                "region_id": "europe/norway/ostlandet",
+                                "bake_id": "europe_norway_ostlandet",
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rows = load_published_regions(rkyv)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["region_id"], "europe/norway/ostlandet")
+
+            mig = td_path / "region-migration.json"
+            mig.write_text(
+                json.dumps(
+                    {
+                        "schema": "navi-mwm-region-migration/v1",
+                        "regions": {
+                            "europe_norway_ostlandet": {
+                                "region_id": "europe/norway/ostlandet",
+                                "display_name": "Østlandet",
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rows = load_published_regions(mig)
+            self.assertEqual(rows[0]["bake_id"], "europe_norway_ostlandet")
+            self.assertEqual(rows[0]["region_id"], "europe/norway/ostlandet")
+
+    def test_load_published_regions_rejects_retired_and_mwm_catalog(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            stub = td_path / "retired.json"
+            stub.write_text(
+                json.dumps(
+                    {
+                        "schema": "navi-rkyv-catalog-retired/1",
+                        "status": "retired",
+                        "regions": {},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertTrue(catalog_is_retired(json.loads(stub.read_text())))
+            with self.assertRaises(ValueError) as ctx:
+                load_published_regions(stub)
+            self.assertIn("retired pack catalog", str(ctx.exception))
+
+            mwm = td_path / "mwm-current.json"
+            mwm.write_text(
+                json.dumps(
+                    {
+                        "schema": "navi-mwm-catalog/v2",
+                        "version": "261115",
+                        "region_to_leaves": {"africa_algeria": ["Algeria_Central"]},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError) as ctx:
+                load_published_regions(mwm)
+            self.assertIn("region_to_leaves only", str(ctx.exception))
+            self.assertEqual(regions_from_catalog_doc({"regions": {}}), [])
 
     def test_committed_overrides_schema(self):
         path = ROOT / "config" / "mwm" / "catalog" / "display_name_overrides.json"

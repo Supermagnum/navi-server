@@ -266,12 +266,19 @@ fi
 # Live lag: build-region-mapping.py may be synced without lib/region_mapping.py —
 # never ModuleNotFoundError the whole bake; WARN skip instead (or set
 # NAVI_MWM_SKIP_REGION_MAP=1 / NAVI_VL_SKIP_REGION_MAP=1 to force skip).
+# Region list: root published/current.json is a retired empty stub after .rkyv
+# retirement — mwm_resolve_regions_json prefers .rkyv-retired + prior migration.
 BORDERS=\"\${NAVI_MWM_BORDERS_DIR:-}\"
 EXTRACTS=\"\${NAVI_MWM_EXTRACTS_DIR:-\${NAVI_EXTRACTS_DIR:-}}\"
-REGIONS_JSON=\"\${NAVI_MWM_REGIONS_JSON:-}\"
 REGION_MAP=\"\${NAVI_MWM_REGION_MAP:-}\"
 SKIP_RMAP=\"\${NAVI_MWM_SKIP_REGION_MAP:-\${NAVI_VL_SKIP_REGION_MAP:-0}}\"
 REGION_MAP_MOD=\"\${SCRIPT_DIR}/lib/region_mapping.py\"
+REGIONS_JSON=\"\"
+if REGIONS_JSON=\$(mwm_resolve_regions_json); then
+  :
+else
+  REGIONS_JSON=\"\"
+fi
 COUNTRIES_TXT=\"\$WORK/meta/countries.txt\"
 if [[ -z \"\$COUNTRIES_TXT\" || ! -f \"\$COUNTRIES_TXT\" ]]; then
   COUNTRIES_TXT=\"\$(find \"\$WORK\" -name countries.txt -type f | head -1)\"
@@ -280,6 +287,8 @@ if [[ \"\$SKIP_RMAP\" == \"1\" ]]; then
   mwm_log \"WARN skip region mapping (NAVI_MWM_SKIP_REGION_MAP=1)\"
 elif [[ ! -f \"\$REGION_MAP_MOD\" ]]; then
   mwm_log \"WARN skip region mapping (missing \$REGION_MAP_MOD — sync scripts/mwm/lib from scratch)\"
+elif [[ -z \"\$REGIONS_JSON\" ]]; then
+  mwm_log \"WARN skip region mapping (no usable regions JSON; set NAVI_MWM_REGIONS_JSON to .rkyv-retired/current.json or region-migration.json — not the retired published/current.json stub)\"
 elif [[ -n \"\$BORDERS\" && -d \"\$BORDERS\" && -n \"\$EXTRACTS\" && -d \"\$EXTRACTS\" \
   && -n \"\$REGIONS_JSON\" && -f \"\$REGIONS_JSON\" \
   && -n \"\$REGION_MAP\" \
@@ -297,6 +306,11 @@ elif [[ -n \"\$BORDERS\" && -d \"\$BORDERS\" && -n \"\$EXTRACTS\" && -d \"\$EXTR
     MAP_ARGS+=(--catalog \"\$PUBLISH_ROOT/\$VER/catalog.json\")
   elif [[ -f \"\$PUBLISH_ROOT/current.json\" ]]; then
     MAP_ARGS+=(--catalog \"\$PUBLISH_ROOT/current.json\")
+  fi
+  if [[ -n \"\${NAVI_MWM_REGIONS_JSON:-}\" && \"\$REGIONS_JSON\" != \"\${NAVI_MWM_REGIONS_JSON}\" ]]; then
+    mwm_log \"region list: NAVI_MWM_REGIONS_JSON unusable; using \$REGIONS_JSON\"
+  else
+    mwm_log \"region list: \$REGIONS_JSON\"
   fi
   mwm_log \"building region↔leaf mapping + country_groups\"
   \"\$PYTHON\" \"\${SCRIPT_DIR}/build-region-mapping.py\" \\

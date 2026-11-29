@@ -36,6 +36,9 @@ mwm_load_defaults() {
   : "${NAVI_MWM_REGION_MAP:=${root}/config/mwm/catalog/region_leaf_mapping.json}"
   : "${NAVI_MWM_DISPLAY_OVERRIDES:=${root}/config/mwm/catalog/display_name_overrides.json}"
   # Region↔leaf mapping inputs (read-only). Empty → bake skips mapping step.
+  # Prefer .rkyv-retired/current.json once packs are retired (root
+  # published/current.json is an empty stub). mwm_resolve_regions_json falls
+  # back to retired snapshot + prior region-migration.json automatically.
   : "${NAVI_MWM_BORDERS_DIR:=}"
   : "${NAVI_MWM_EXTRACTS_DIR:=${NAVI_EXTRACTS_DIR:-}}"
   : "${NAVI_MWM_REGIONS_JSON:=}"
@@ -119,6 +122,66 @@ PY
 
 mwm_log() { echo "[mwm $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 mwm_die() { mwm_log "ERROR: $*"; exit 1; }
+
+# True when path has a usable Navi region list (.rkyv list or migration dict).
+# False for missing files, retired stubs, empty regions, or MWM catalogs.
+mwm_regions_json_usable() {
+  local path="${1:-}"
+  [[ -n "$path" && -f "$path" ]] || return 1
+  python3 - "$path" <<'PY'
+import json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+schema = str(data.get("schema") or "")
+if data.get("status") == "retired" or "retired" in schema:
+    sys.exit(1)
+regions = data.get("regions")
+if isinstance(regions, list):
+    sys.exit(0 if any(isinstance(r, dict) and r.get("region_id") for r in regions) else 1)
+if isinstance(regions, dict) and regions:
+    for meta in regions.values():
+        if isinstance(meta, dict) and meta.get("region_id"):
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# Resolve a usable --regions-json for build-region-mapping.py.
+# Order: NAVI_MWM_REGIONS_JSON → published/.rkyv-retired/current.json →
+# active published/mwm/<ver>/region-migration.json.
+# Prints the path on success; returns 1 (no stdout) when nothing usable.
+# Unusable candidates (retired stub, empty, MWM catalog) are skipped.
+mwm_resolve_regions_json() {
+  local root data_root pub ver cand
+  root="$(mwm_repo_root)"
+  # Scratch checkouts often lack data/published; live data is under NAVI_SERVER_ROOT.
+  data_root="${NAVI_SERVER_ROOT:-$root}"
+  pub="${NAVI_MWM_PUBLISHED_ROOT:-${data_root}/data/published/mwm}"
+  local -a cands=()
+  [[ -n "${NAVI_MWM_REGIONS_JSON:-}" ]] && cands+=("${NAVI_MWM_REGIONS_JSON}")
+  cands+=("${data_root}/data/published/.rkyv-retired/current.json")
+  if [[ "$root" != "$data_root" ]]; then
+    cands+=("${root}/data/published/.rkyv-retired/current.json")
+  fi
+  if [[ -f "${pub}/current.json" ]]; then
+    ver="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('version') or '')" "${pub}/current.json" 2>/dev/null || true)"
+    if [[ -n "$ver" && -f "${pub}/${ver}/region-migration.json" ]]; then
+      cands+=("${pub}/${ver}/region-migration.json")
+    fi
+  fi
+  for cand in "${cands[@]}"; do
+    if mwm_regions_json_usable "$cand"; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+  return 1
+}
 
 mwm_pin_field() {
   local key="$1"

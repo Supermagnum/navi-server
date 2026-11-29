@@ -7,6 +7,7 @@ stable enough for the 0.5% include threshold without pyproj.
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -118,6 +119,68 @@ def humanize_region_id(region_id: str) -> str:
     leaf = region_id.rstrip("/").split("/")[-1].replace("_", "-")
     parts = [p for p in leaf.split("-") if p]
     return " ".join(p[:1].upper() + p[1:] for p in parts) if parts else region_id
+
+
+def catalog_is_retired(data: dict) -> bool:
+    """True for the intentional empty .rkyv stub (navi-rkyv-catalog-retired/1)."""
+    schema = str(data.get("schema") or "")
+    return data.get("status") == "retired" or "retired" in schema
+
+
+def regions_from_catalog_doc(data: dict) -> list[dict]:
+    """Normalize region list from .rkyv current.json or region-migration.json.
+
+    Accepts:
+    - ``regions`` as a list of ``{region_id, bake_id?, ...}`` (.rkyv catalog)
+    - ``regions`` as a dict keyed by bake_id with ``region_id`` (migration)
+
+    Does **not** invent region_ids from MWM ``region_to_leaves`` alone (bake_id
+    → Geofabrik path is lossy for hyphens vs path separators).
+    """
+    regions = data.get("regions")
+    out: list[dict] = []
+    if isinstance(regions, list):
+        for reg in regions:
+            if isinstance(reg, dict) and reg.get("region_id"):
+                out.append(reg)
+        return out
+    if isinstance(regions, dict):
+        for bake_id, meta in regions.items():
+            if not isinstance(meta, dict):
+                continue
+            rid = meta.get("region_id")
+            if not rid:
+                continue
+            entry = dict(meta)
+            entry["region_id"] = rid
+            entry.setdefault("bake_id", bake_id)
+            out.append(entry)
+    return out
+
+
+def load_published_regions(path: Path) -> list[dict]:
+    """Load Navi region rows for polygon→leaf mapping.
+
+    Raises ``ValueError`` with an actionable message for retired stubs, MWM
+    catalogs that only have ``region_to_leaves``, or empty region lists.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if catalog_is_retired(data):
+        raise ValueError(
+            f"retired pack catalog (empty regions) at {path}; "
+            "point NAVI_MWM_REGIONS_JSON at data/published/.rkyv-retired/current.json "
+            "or a prior published/mwm/<ver>/region-migration.json"
+        )
+    out = regions_from_catalog_doc(data)
+    if out:
+        return out
+    rtl = data.get("region_to_leaves")
+    if isinstance(rtl, dict) and rtl:
+        raise ValueError(
+            f"{path} is an MWM catalog (region_to_leaves only); "
+            "use .rkyv-retired/current.json or region-migration.json for region_id list"
+        )
+    raise ValueError(f"no regions in {path}")
 
 
 def bake_id_from_region(region_id: str, bake_id: Optional[str] = None) -> str:

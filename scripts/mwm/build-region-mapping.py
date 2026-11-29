@@ -37,6 +37,7 @@ from region_mapping import (  # noqa: E402
     humanize_region_id,
     iter_country_group_leaves,
     load_poly_file,
+    load_published_regions,
     overlap_region_to_leaves,
     parse_countries_hierarchy,
     resolve_region_poly,
@@ -48,14 +49,6 @@ REPO_ROOT = SCRIPT_DIR.parents[1]
 DEFAULT_OVERRIDES = REPO_ROOT / "config" / "mwm" / "catalog" / "display_name_overrides.json"
 DEFAULT_REGION_MAP = REPO_ROOT / "config" / "mwm" / "catalog" / "region_leaf_mapping.json"
 GEOFABRIK_BASE = os.environ.get("NAVI_GEOFABRIK_BASE", "https://download.geofabrik.de")
-
-
-def load_published_regions(path: Path) -> list[dict]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    regions = data.get("regions") or []
-    if not regions:
-        raise SystemExit(f"no regions in {path}")
-    return regions
 
 
 def soft_fetch_poly(region_id: str, dest: Path) -> bool:
@@ -120,7 +113,15 @@ NAVI_REGION_DISPLAY = {
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--regions-json", type=Path, required=True, help="published .rkyv current.json")
+    ap.add_argument(
+        "--regions-json",
+        type=Path,
+        required=True,
+        help=(
+            "Navi region list: .rkyv current.json, .rkyv-retired/current.json, "
+            "or region-migration.json (not the retired stub or MWM catalog alone)"
+        ),
+    )
     ap.add_argument("--extracts-dir", type=Path, required=True, help="Geofabrik .poly directory")
     ap.add_argument("--borders-dir", type=Path, required=True, help="CoMaps data/borders")
     ap.add_argument("--countries-txt", type=Path, required=True, help="CoMaps countries.txt")
@@ -158,7 +159,10 @@ def main() -> int:
         gap_warn_pct=args.gap_warn_pct,
         max_leaves_warn=args.max_leaves_warn,
     )
-    regions = load_published_regions(args.regions_json)
+    try:
+        regions = load_published_regions(args.regions_json)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     if args.limit and args.limit > 0:
         regions = regions[: args.limit]
 

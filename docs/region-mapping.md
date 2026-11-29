@@ -39,7 +39,7 @@ Optional soft-fetch of missing region `.poly` files into `--poly-cache` only
 
 | Arg / source | Meaning |
 |--------------|---------|
-| `--regions-json` | Published `.rkyv` `current.json` (region list) |
+| `--regions-json` | Navi region list: `.rkyv` `current.json`, `.rkyv-retired/current.json`, or prior `region-migration.json` (not the retired stub or MWM catalog alone) |
 | `--extracts-dir` | Directory of Geofabrik-style `.poly` files |
 | `--borders-dir` | CoMaps `data/borders` (leaf polygons) |
 | `--countries-txt` | CoMaps `countries.txt` (hierarchy + sizes) |
@@ -85,7 +85,7 @@ sudo bash scripts/mwm/apply-region-mapping-mostly-outside-fix.sh
 
 ```bash
 python3 scripts/mwm/build-region-mapping.py \
-  --regions-json /media/navi/navi-server/data/published/current.json \
+  --regions-json /media/navi/navi-server/data/published/.rkyv-retired/current.json \
   --extracts-dir /media/navi/navi-server/data/scratch/extracts \
   --borders-dir /path/to/comaps/data/borders \
   --countries-txt /path/to/comaps/data/countries.txt \
@@ -93,6 +93,12 @@ python3 scripts/mwm/build-region-mapping.py \
   --catalog /media/navi/navi-server/data/published/mwm/261105/catalog.json \
   --comaps-release 261105
 ```
+
+After `.rkyv` retirement, root `published/current.json` is an empty stub — do
+**not** point `--regions-json` / `NAVI_MWM_REGIONS_JSON` at it. Bake/finish call
+`mwm_resolve_regions_json` (falls back to `.rkyv-retired/current.json`, then the
+active `published/mwm/<ver>/region-migration.json`) and WARN-skip when nothing
+usable remains.
 
 Committed catalog copies used for review / live publish live under
 `config/mwm/catalog/`.
@@ -109,7 +115,7 @@ attaches the artifacts to the release catalog.
 |----------|------|
 | `NAVI_MWM_BORDERS_DIR` | CoMaps `data/borders` (read-only; required to enable the step) |
 | `NAVI_MWM_EXTRACTS_DIR` | Geofabrik `.poly` extracts (defaults from `NAVI_EXTRACTS_DIR` if set) |
-| `NAVI_MWM_REGIONS_JSON` | Published `.rkyv` `current.json` region list |
+| `NAVI_MWM_REGIONS_JSON` | Region list (`.rkyv-retired/current.json` or `region-migration.json`; not the retired stub) |
 | `NAVI_MWM_REGION_MAP` | Compact map path (default `config/mwm/catalog/region_leaf_mapping.json`) |
 | `NAVI_MWM_DISPLAY_OVERRIDES` | Display-name overrides JSON |
 
