@@ -129,6 +129,64 @@ PY
 mwm_log() { echo "[mwm $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 mwm_die() { mwm_log "ERROR: $*"; exit 1; }
 
+# Fail early if the bake user cannot write paths it must update (avoids a long
+# bake dying at the last step on root-owned artifacts from sudo patch scripts).
+mwm_require_writable() {
+  local path="$1"
+  local label="${2:-$1}"
+  local dir probe
+  if [[ -z "$path" ]]; then
+    mwm_die "writable check: empty path ($label)"
+  fi
+  if [[ -e "$path" ]]; then
+    if [[ -d "$path" ]]; then
+      dir="$path"
+    else
+      dir="$(dirname "$path")"
+      if [[ ! -w "$path" ]]; then
+        local owner mode
+        owner="$(stat -c '%U:%G' "$path" 2>/dev/null || echo '?')"
+        mode="$(stat -c '%a' "$path" 2>/dev/null || echo '?')"
+        mwm_die "not writable: ${label} (${path}) owner=${owner} mode=${mode} — chown to the service user (navit-server) before bake; see docs/operations.md"
+      fi
+    fi
+  else
+    dir="$(dirname "$path")"
+  fi
+  if [[ ! -d "$dir" ]]; then
+    mwm_die "writable check: missing directory ${dir} (for ${label})"
+  fi
+  if [[ ! -w "$dir" ]]; then
+    local owner mode
+    owner="$(stat -c '%U:%G' "$dir" 2>/dev/null || echo '?')"
+    mode="$(stat -c '%a' "$dir" 2>/dev/null || echo '?')"
+    mwm_die "directory not writable: ${dir} (for ${label}) owner=${owner} mode=${mode} — chown to the service user (navit-server); see docs/operations.md"
+  fi
+  probe="${dir}/.navi-write-probe.$$"
+  if ! ( : >"$probe" ) 2>/dev/null; then
+    mwm_die "cannot create probe file in ${dir} (for ${label}) — fix ownership/ACLs for the service user"
+  fi
+  rm -f "$probe"
+}
+
+# Paths the weekly/comaps bake must be able to update before spending hours baking.
+mwm_require_bake_writable_paths() {
+  local root
+  root="$(mwm_repo_root)"
+  mwm_require_writable "${NAVI_MWM_PUBLISHED_ROOT}" "NAVI_MWM_PUBLISHED_ROOT"
+  mwm_require_writable "${NAVI_MWM_PUBLISHED_ROOT}/current.json" "published current.json"
+  mwm_require_writable "${NAVI_MWM_PUBLISHED_ROOT}/status" "published/mwm/status (bake status JSON)"
+  if [[ -n "${NAVI_MWM_REGION_MAP:-}" ]]; then
+    mwm_require_writable "${NAVI_MWM_REGION_MAP}" "NAVI_MWM_REGION_MAP"
+  else
+    mwm_require_writable "${root}/config/mwm/catalog/region_leaf_mapping.json" "region_leaf_mapping.json"
+  fi
+  local catalog_dir
+  catalog_dir="$(dirname "${NAVI_MWM_REGION_MAP:-${root}/config/mwm/catalog/region_leaf_mapping.json}")"
+  mwm_require_writable "${catalog_dir}/country_groups.json" "catalog/country_groups.json"
+  mwm_require_writable "${catalog_dir}/region-migration.json" "catalog/region-migration.json"
+}
+
 # True when path has a usable Navi region list (.rkyv list or migration dict).
 # False for missing files, retired stubs, empty regions, or MWM catalogs.
 mwm_regions_json_usable() {

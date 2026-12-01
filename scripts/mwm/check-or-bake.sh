@@ -14,11 +14,13 @@ set -e
 
 if [[ "$ec" -eq 0 ]]; then
   mwm_log "check: published CoMaps release is current (no bake)"
+  "${SCRIPT_DIR}/record-bake-status.sh" success "navi-mwm-check.service" "published release is current" || true
   exit 0
 fi
 
 if [[ "$ec" -ne 10 ]]; then
   mwm_log "check failed exit=${ec}"
+  "${SCRIPT_DIR}/record-bake-status.sh" failure "navi-mwm-check.service" "check-comaps-release exit=${ec}" || true
   exit "$ec"
 fi
 
@@ -29,4 +31,7 @@ if [[ "${NAVI_MWM_ENABLED}" != "1" ]]; then
 fi
 
 mwm_log "check: NEW CoMaps release detected; NAVI_MWM_ENABLED=1 — starting bake"
-exec "${SCRIPT_DIR}/run-mwm-bake.sh"
+# Fail before a multi-hour bake if catalog/publish paths are not writable.
+mwm_require_bake_writable_paths
+"${SCRIPT_DIR}/run-mwm-bake.sh"
+"${SCRIPT_DIR}/record-bake-status.sh" success "navi-mwm-check.service" "bake completed" || true

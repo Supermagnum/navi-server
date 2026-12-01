@@ -87,6 +87,9 @@ if [[ \"\$SKIP_VALIDATE\" != \"1\" ]]; then
     || mwm_die \"validate failed\"
 fi
 
+# Fail early on root-owned catalog / publish paths (before region mapping).
+mwm_require_bake_writable_paths
+
 # Region↔leaf migration + country_groups (same as run-comaps-release-bake.sh).
 # Under set -u: never expand unbound NAVI_MWM_REGION_MAP — missing inputs → WARN skip.
 # Missing lib/region_mapping.py (live lag) → WARN skip, not hard fail.
