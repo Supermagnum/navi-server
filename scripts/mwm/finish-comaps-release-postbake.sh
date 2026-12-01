@@ -87,6 +87,9 @@ if [[ \"\$SKIP_VALIDATE\" != \"1\" ]]; then
     || mwm_die \"validate failed\"
 fi
 
+# Fail early on root-owned catalog / publish paths (before region mapping).
+mwm_require_bake_writable_paths
+
 # Region↔leaf migration + country_groups (same as run-comaps-release-bake.sh).
 # Under set -u: never expand unbound NAVI_MWM_REGION_MAP — missing inputs → WARN skip.
 # Missing lib/region_mapping.py (live lag) → WARN skip, not hard fail.
@@ -188,6 +191,21 @@ fi
 if [[ \"\$SKIP_PUBLISH\" != \"1\" ]]; then
   \"\${SCRIPT_DIR}/publish-mwm.sh\" --version-dir \"\$VERSION_DIR\" --publish-root \"\$PUBLISH_ROOT\" --sidecars-only
   mwm_log \"published \${VER} -> \${PUBLISH_ROOT}\"
+  # Overview packs after sidecar publish so they never delay weekly current.json.
+  # publish-mwm.sh already carries prior overviews forward into the new catalog.
+  # When NAVI_MWM_OVERVIEW=1, rebuild + re-apply (replaces carried entries).
+  if [[ \"\${NAVI_MWM_OVERVIEW:-0}\" == \"1\" ]]; then
+    mwm_log \"overview: post-publish batch (NAVI_MWM_OVERVIEW=1)\"
+    if [[ -x \"\${SCRIPT_DIR}/overview/build-overview-batch.sh\" ]]; then
+      \"\${SCRIPT_DIR}/overview/build-overview-batch.sh\" --apply-overview \\
+        --out-dir \"\${NAVI_MWM_OVERVIEW_OUT:-\${PUBLISH_ROOT}/../overview}\" || \\
+        mwm_log \"WARN overview batch failed (sidecars already published; carried overviews kept if present)\"
+    else
+      mwm_log \"WARN overview scripts missing; relying on publish-mwm carry-forward\"
+    fi
+  else
+    mwm_log \"overview rebuild skipped (NAVI_MWM_OVERVIEW=0); publish-mwm carry-forward preserves prior overviews\"
+  fi
 else
   mwm_log \"skip publish; staging ready at \${VERSION_DIR}\"
 fi

@@ -184,10 +184,32 @@ bake or publish sidecars for them (they previously drove multi-GiB elevation RSS
 Clients still download those MWMs from CoMaps when the app needs them; catalog
 entries are present with `no_sidecar: true` so fetchers can skip sidecar URLs.
 
+### Optional `overviews` array (NaviOverview)
+
+Landcover + coarse contours for low zoom (z7/z9). **Old clients ignore this key.**
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `region` | string | CoMaps leaf id (same as `leaves[].id`) |
+| `file` | string | `NaviOverview-{region}.mwm` |
+| `url` | string | Relative under `published/mwm/` (e.g. `261115/NaviOverview-Norway_Hedmark.mwm`) |
+| `bytes` | number | File size |
+| `sha256` | string | SHA-256 of the file |
+| `scales` | number[] | Typically `[7, 9]` (step_1000 from z7; step_100 / 200 m from z9) |
+| `content_id` | string | Rebuild identity (CoMaps pin + classificator + overlay drules + generator patch + pipeline params + Mapterhorn dataset id + OSM snapshot epoch). **Not** weekly Geofabrik extract checksums |
+
+**Client fetch:** for each downloaded leaf region, also fetch that leaf’s overview
+(and optionally neighbour leaves’ overviews for seamless borders). Verify `sha256`
+like sidecars. Overview `content_id` changes on the slow OSM snapshot epoch
+(default monthly) or when pipeline/pin inputs change — not every weekly extract.
+
+Files are listed in `checksums.sha256`. `ATTRIBUTION.md` covers OSM (ODbL),
+Mapterhorn-derived contours, and Natural Earth land mask (public domain).
+
 ### Version / compat
 
 - Clients that understand `navi-mwm-catalog/v2` may ignore unknown **optional**
-  top-level keys.
+  top-level keys (including `overviews`).
 - Unknown `schema` values → refuse to consume (show “update app”).
 - Sidecar format version is independent (`NVSC` v1); see sidecar-format.md.
 

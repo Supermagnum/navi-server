@@ -1,0 +1,7 @@
+{
+  "policy": "one_overview_per_comaps_leaf",
+  "justification": "CoMaps downloadable leaves for Scandinavia are already the client download unit (35 leaves: DK 5, FI 8, NO 14 incl. Svalbard/Jan Mayen/Bouvet, SE 8 macro-regions). Swedish counties are pre-grouped by CoMaps (e.g. Bergslagen); further grouping would diverge from the leaf set the client downloads and complicate neighbour fetch. No sub-leaf packs.",
+  "leafset": "leafset_scandinavia.txt",
+  "clip": "exact_polygon_intersection",
+  "exclusive": "intersection_split_no_centroid"
+}

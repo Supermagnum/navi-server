@@ -174,6 +174,8 @@ print(
 PY
 
 echo "== Atomic install (migration → country_groups → catalog → current.json last) =="
+OWNER_USER="${NAVI_SERVICE_USER:-navit-server}"
+OWNER_GROUP="${NAVI_SERVICE_GROUP:-navit-server}"
 cp -a "$STAGING/region-migration.json" "$LIVE_MWM/$VER/region-migration.json"
 cp -a "$STAGING/country_groups.json" "$LIVE_MWM/$VER/country_groups.json"
 cp -a "$STAGING/catalog.json" "$LIVE_MWM/$VER/catalog.json"
@@ -181,6 +183,20 @@ TMP_CURRENT="$LIVE_MWM/current.json.tmp.$$"
 cp -a "$STAGING/catalog.json" "$TMP_CURRENT"
 mv -f "$TMP_CURRENT" "$LIVE_MWM/current.json"
 rm -rf "$STAGING"
+# Keep service-user ownership even when this helper is invoked via sudo root.
+chown "${OWNER_USER}:${OWNER_GROUP}" \
+  "$LIVE_MWM/$VER/region-migration.json" \
+  "$LIVE_MWM/$VER/country_groups.json" \
+  "$LIVE_MWM/$VER/catalog.json" \
+  "$LIVE_MWM/current.json"
+chmod 664 \
+  "$LIVE_MWM/$VER/region-migration.json" \
+  "$LIVE_MWM/$VER/country_groups.json" \
+  "$LIVE_MWM/$VER/catalog.json" \
+  "$LIVE_MWM/current.json"
+if [[ -d "$ROLLBACK_DIR" ]]; then
+  chown -R "${OWNER_USER}:${OWNER_GROUP}" "$ROLLBACK_DIR" || true
+fi
 
 echo "== Local verify =="
 python3 - "$LIVE_MWM" "$VER" <<'PY'

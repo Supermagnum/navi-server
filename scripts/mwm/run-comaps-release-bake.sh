@@ -61,6 +61,9 @@ FORCE='${FORCE}'
 export CARGO_TARGET_DIR='${ROOT}/target'
 export NAVI_MWM_PYTHON=\"\$PYTHON\"
 
+# Fail before multi-hour leaf bake if catalog/publish paths are not writable.
+mwm_require_bake_writable_paths
+
 # Always rebuild so elevation/wetland CLI flags match sources (stale target/ is common).
 # IMPORTANT: this overwrites target/release/navi-mwm-sidecar from THIS tree's sources.
 # If VL PBF env is set, crate sources must include vehicle_limits (sync from scratch first).

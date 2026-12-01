@@ -1,0 +1,10 @@
+[Unit]
+Description=Record Navi bake/scrub failure status for %i
+Documentation=file:///media/navi/navi-server/docs/operations.md
+
+[Service]
+Type=oneshot
+# Root so journalctl can read the failed unit; record-bake-status chowns the JSON.
+ExecStart=/opt/navi/navi-server/scripts/mwm/on-bake-failure.sh %i
+Nice=10
+PrivateTmp=true
