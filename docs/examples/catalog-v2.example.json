@@ -100,6 +100,17 @@
   "world_leaf_count": 1161,
   "elevation_policy_version": 1,
   "non_routable_leaves": ["World", "WorldCoasts"],
+  "overviews": [
+    {
+      "region": "Norway_Hedmark",
+      "file": "NaviOverview-Norway_Hedmark.mwm",
+      "url": "261105/NaviOverview-Norway_Hedmark.mwm",
+      "bytes": 412000,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "scales": [7, 9],
+      "content_id": "fedcba9876543210fedcba9876543210"
+    }
+  ],
   "leaves": [
     {
       "id": "Norway_Hedmark",

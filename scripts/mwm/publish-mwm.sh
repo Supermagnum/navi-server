@@ -310,10 +310,120 @@ if body.get("schema") == "navi-mwm-catalog/v2":
 (staging / "catalog.body.json").unlink()
 PY
 
+# Snapshot prior overviews before replacing FINAL / current.json so a new
+# CoMaps sidecar publish does not drop NaviOverview packs when
+# NAVI_MWM_OVERVIEW=0 (rebuild happens later only when that flag is 1).
+PREV_OVERVIEW_HOLD="${PUBLISH_ROOT}/.staging/.overview-hold.$$"
+rm -rf "$PREV_OVERVIEW_HOLD"
+python3 - "$PUBLISH_ROOT" "$VER_NAME" "$PREV_OVERVIEW_HOLD" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+
+publish_root = Path(sys.argv[1])
+new_ver = sys.argv[2]
+hold = Path(sys.argv[3])
+cur_path = publish_root / "current.json"
+if not cur_path.is_file():
+    print("no prior current.json; skip overview hold")
+    raise SystemExit(0)
+prev = json.loads(cur_path.read_text(encoding="utf-8"))
+ovs = prev.get("overviews") or []
+if not ovs:
+    print("prior catalog has no overviews; skip overview hold")
+    raise SystemExit(0)
+prev_ver = str(prev.get("version") or "")
+src_dir = publish_root / prev_ver
+hold.mkdir(parents=True, exist_ok=True)
+kept = []
+for ov in ovs:
+    name = ov.get("file") or ""
+    if not name.startswith("NaviOverview-") or not name.endswith(".mwm"):
+        continue
+    src = src_dir / name
+    if not src.is_file():
+        print(f"WARN missing prior overview file: {src}")
+        continue
+    dest = hold / name
+    try:
+        dest.hardlink_to(src)
+    except OSError:
+        shutil.copy2(src, dest)
+    entry = dict(ov)
+    entry["file"] = name
+    entry["url"] = f"{new_ver}/{name}"
+    kept.append(entry)
+(hold / "overviews.json").write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
+print(f"held {len(kept)} overview files from {prev_ver}")
+PY
+
 rm -rf "$FINAL"
 mv "$STAGING" "$FINAL"
 
 "${SCRIPT_DIR}/retain-mwm.sh" --publish-root "$PUBLISH_ROOT" --protect "$VER_NAME"
+
+# Re-attach held overviews into the new version dir + catalog.
+python3 - "$FINAL" "$PREV_OVERVIEW_HOLD" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+
+final = Path(sys.argv[1])
+hold = Path(sys.argv[2])
+ovs_path = hold / "overviews.json"
+if not ovs_path.is_file():
+    print("no overview hold; catalog unchanged")
+    raise SystemExit(0)
+ovs = json.loads(ovs_path.read_text(encoding="utf-8"))
+leaf_ids = {e.get("id") for e in (json.loads((final / "catalog.json").read_text(encoding="utf-8")).get("leaves") or [])}
+merged = []
+checksum_lines = []
+for ov in ovs:
+    region = ov.get("region")
+    name = ov["file"]
+    if region and leaf_ids and region not in leaf_ids:
+        print(f"WARN drop overview for missing leaf: {region}")
+        continue
+    src = hold / name
+    if not src.is_file():
+        print(f"WARN hold file missing: {src}")
+        continue
+    dest = final / name
+    if dest.exists() or dest.is_symlink():
+        dest.unlink()
+    try:
+        dest.hardlink_to(src)
+    except OSError:
+        shutil.copy2(src, dest)
+    merged.append(ov)
+    checksum_lines.append(f"{ov['sha256']}  {name}")
+
+cat_path = final / "catalog.json"
+cat = json.loads(cat_path.read_text(encoding="utf-8"))
+if merged:
+    cat["overviews"] = merged
+else:
+    cat.pop("overviews", None)
+cat_path.write_text(json.dumps(cat, indent=2) + "\n", encoding="utf-8")
+
+csum = final / "checksums.sha256"
+existing = csum.read_text(encoding="utf-8") if csum.is_file() else ""
+kept = [ln for ln in existing.splitlines() if "NaviOverview-" not in ln and ln.strip()]
+kept.extend(checksum_lines)
+csum.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+attr = final / "ATTRIBUTION.md"
+block = (
+    "\n## NaviOverview landcover and contours\n\n"
+    "- OpenStreetMap landcover/water (ODbL).\n"
+    "- Contours derived from Mapterhorn (~6″ Terrarium); "
+    "step_1000 from z7, step_100 (200 m) from z9.\n"
+    "- Natural Earth 10 m land mask (public domain).\n"
+)
+text = attr.read_text(encoding="utf-8") if attr.is_file() else ""
+if merged and "NaviOverview landcover" not in text:
+    attr.write_text(text.rstrip() + "\n" + block, encoding="utf-8")
+print(f"carried {len(merged)} overviews into {final.name}")
+PY
+rm -rf "$PREV_OVERVIEW_HOLD"
 
 TMP_CURRENT="${PUBLISH_ROOT}/current.json.tmp.$$"
 python3 - "$FINAL/catalog.json" "$TMP_CURRENT" <<'PY'

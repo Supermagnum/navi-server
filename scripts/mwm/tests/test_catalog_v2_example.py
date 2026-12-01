@@ -126,6 +126,17 @@ class TestCatalogV2Example(unittest.TestCase):
                 self.assertIn("shared_with_regions", leaf)
                 self.assertIsInstance(leaf["shared_with_regions"], list)
 
+        # Optional overviews[] (NaviOverview packs); old clients ignore.
+        if "overviews" in cat:
+            self.assertIsInstance(cat["overviews"], list)
+            for ov in cat["overviews"]:
+                for k in ("region", "file", "url", "bytes", "sha256", "scales", "content_id"):
+                    self.assertIn(k, ov)
+                self.assertTrue(_is_sha256_hex(ov["sha256"]))
+                self.assertIsInstance(ov["scales"], list)
+                self.assertTrue(ov["file"].startswith("NaviOverview-"))
+                self.assertTrue(ov["url"].endswith(ov["file"]))
+
 
 if __name__ == "__main__":
     unittest.main()

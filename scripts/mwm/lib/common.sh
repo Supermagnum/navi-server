@@ -12,6 +12,12 @@ mwm_load_defaults() {
   local root
   root="$(mwm_repo_root)"
   : "${NAVI_MWM_ENABLED:=0}"
+  # Overview packs (NaviOverview-<Leaf>.mwm). Off by default; never blocks weekly
+  # sidecar publish — run after publish or as a separate unit when set to 1.
+  : "${NAVI_MWM_OVERVIEW:=0}"
+  : "${NAVI_MWM_OVERVIEW_MAX_BYTES:=10485760}"
+  : "${NAVI_MWM_OVERVIEW_POOL:=2}"
+  : "${NAVI_MWM_OVERVIEW_EPOCH_SCHEDULE:=monthly}"
   # Default: CoMaps official planet release + Navi sidecars only.
   # Set NAVI_MWM_MODE=generate to keep the Nordic generator path for testing.
   : "${NAVI_MWM_MODE:=comaps-release}"
